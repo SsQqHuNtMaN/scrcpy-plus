@@ -1,0 +1,178 @@
+﻿diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+index 0e147cb..29cbc22 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+@@ -75,6 +75,10 @@ public class CameraCapture extends SurfaceCapture {
+     private Handler cameraHandler;
+     private CameraDevice cameraDevice;
+     private Executor cameraExecutor;
++    private CameraCaptureSession activeSession;
++    private Surface activeSurface;
++    private String lastPropSignature = "";
++    private final Runnable propPollRunnable = this::pollCustomCameraProps;
+ 
+     private final AtomicBoolean disconnected = new AtomicBoolean();
+ 
+@@ -262,9 +266,12 @@ public class CameraCapture extends SurfaceCapture {
+         }
+ 
+         try {
+-            CameraCaptureSession session = createCaptureSession(cameraDevice, surface);
++            activeSurface = surface;
++            activeSession = createCaptureSession(cameraDevice, surface);
++            lastPropSignature = readPropSignature();
+             CaptureRequest request = createCaptureRequest(surface);
+-            setRepeatingRequest(session, request);
++            setRepeatingRequest(activeSession, request);
++            startPropPolling();
+         } catch (CameraAccessException | InterruptedException e) {
+             stop();
+             throw new IOException(e);
+@@ -273,6 +280,7 @@ public class CameraCapture extends SurfaceCapture {
+ 
+     @Override
+     public void stop() {
++        stopPropPolling();
+         if (glRunner != null) {
+             glRunner.stopAndRelease();
+             glRunner = null;
+@@ -281,6 +289,7 @@ public class CameraCapture extends SurfaceCapture {
+ 
+     @Override
+     public void release() {
++        stopPropPolling();
+         if (cameraDevice != null) {
+             cameraDevice.close();
+         }
+@@ -388,9 +397,131 @@ public class CameraCapture extends SurfaceCapture {
+             requestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(fps, fps));
+         }
+ 
++        applyCustomCameraProps(requestBuilder);
++
+         return requestBuilder.build();
+     }
+ 
++    private static void applyCustomCameraProps(CaptureRequest.Builder requestBuilder) {
++        String fpsLockStr = getSystemProp("debug.scrcpy.fps_lock");
++        if (!fpsLockStr.isEmpty()) {
++            try {
++                int fpsLock = Integer.parseInt(fpsLockStr);
++                if (fpsLock > 0) {
++                    requestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(fpsLock, fpsLock));
++                    Ln.i("Custom camera fps_lock=" + fpsLock);
++                }
++            } catch (NumberFormatException e) {
++                Ln.w("Invalid debug.scrcpy.fps_lock: " + fpsLockStr);
++            }
++        }
++
++        String aeModeStr = getSystemProp("debug.scrcpy.ae_mode");
++        if ("off".equalsIgnoreCase(aeModeStr)) {
++            requestBuilder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
++            Ln.i("Custom camera ae_mode=OFF");
++
++            String exposureNsStr = getSystemProp("debug.scrcpy.exposure_ns");
++            if (!exposureNsStr.isEmpty()) {
++                try {
++                    long exposureNs = Long.parseLong(exposureNsStr);
++                    if (exposureNs > 0) {
++                        requestBuilder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureNs);
++                        Ln.i("Custom camera exposure_ns=" + exposureNs);
++                    }
++                } catch (NumberFormatException e) {
++                    Ln.w("Invalid debug.scrcpy.exposure_ns: " + exposureNsStr);
++                }
++            }
++
++            String isoStr = getSystemProp("debug.scrcpy.iso");
++            if (!isoStr.isEmpty()) {
++                try {
++                    int iso = Integer.parseInt(isoStr);
++                    if (iso > 0) {
++                        requestBuilder.set(CaptureRequest.SENSOR_SENSITIVITY, iso);
++                        Ln.i("Custom camera iso=" + iso);
++                    }
++                } catch (NumberFormatException e) {
++                    Ln.w("Invalid debug.scrcpy.iso: " + isoStr);
++                }
++            }
++        }
++
++        String aeLockStr = getSystemProp("debug.scrcpy.ae_lock");
++        if ("1".equals(aeLockStr) || "true".equalsIgnoreCase(aeLockStr)) {
++            requestBuilder.set(CaptureRequest.CONTROL_AE_LOCK, Boolean.TRUE);
++            Ln.i("Custom camera ae_lock=true");
++        }
++
++        String aeCompStr = getSystemProp("debug.scrcpy.ae_comp");
++        if (!aeCompStr.isEmpty()) {
++            try {
++                int aeComp = Integer.parseInt(aeCompStr);
++                requestBuilder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, aeComp);
++                Ln.i("Custom camera ae_comp=" + aeComp);
++            } catch (NumberFormatException e) {
++                Ln.w("Invalid debug.scrcpy.ae_comp: " + aeCompStr);
++            }
++        }
++    }
++
++    private static String getSystemProp(String key) {
++        try {
++            Class<?> sp = Class.forName("android.os.SystemProperties");
++            java.lang.reflect.Method get = sp.getMethod("get", String.class, String.class);
++            String val = (String) get.invoke(null, key, "");
++            return val != null ? val.trim() : "";
++        } catch (Exception e) {
++            Ln.w("Failed to read system property " + key + ": " + e.getMessage());
++            return "";
++        }
++    }
++
++    private static String readPropSignature() {
++        return getSystemProp("debug.scrcpy.fps_lock") + "|"
++                + getSystemProp("debug.scrcpy.ae_mode") + "|"
++                + getSystemProp("debug.scrcpy.exposure_ns") + "|"
++                + getSystemProp("debug.scrcpy.iso") + "|"
++                + getSystemProp("debug.scrcpy.ae_lock") + "|"
++                + getSystemProp("debug.scrcpy.ae_comp");
++    }
++
++    private void startPropPolling() {
++        if (cameraHandler != null) {
++            cameraHandler.removeCallbacks(propPollRunnable);
++            cameraHandler.postDelayed(propPollRunnable, 300);
++        }
++    }
++
++    private void stopPropPolling() {
++        if (cameraHandler != null) {
++            cameraHandler.removeCallbacks(propPollRunnable);
++        }
++        activeSession = null;
++        activeSurface = null;
++    }
++
++    private void pollCustomCameraProps() {
++        if (activeSession == null || activeSurface == null || cameraDevice == null || isClosed()) {
++            return;
++        }
++        String sig = readPropSignature();
++        if (!sig.equals(lastPropSignature)) {
++            lastPropSignature = sig;
++            try {
++                CaptureRequest updatedRequest = createCaptureRequest(activeSurface);
++                setRepeatingRequest(activeSession, updatedRequest);
++                Ln.i("Live-updated camera props: " + sig);
++            } catch (CameraAccessException | InterruptedException | IllegalStateException e) {
++                Ln.w("Failed to live-update camera props: " + e.getMessage());
++            }
++        }
++        if (cameraHandler != null) {
++            cameraHandler.postDelayed(propPollRunnable, 300);
++        }
++    }
++
+     @TargetApi(AndroidVersions.API_31_ANDROID_12)
+     private void setRepeatingRequest(CameraCaptureSession session, CaptureRequest request) throws CameraAccessException, InterruptedException {
+         CameraCaptureSession.CaptureCallback callback = new CameraCaptureSession.CaptureCallback() {

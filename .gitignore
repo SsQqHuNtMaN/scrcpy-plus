@@ -1,0 +1,9 @@
+.build-venv/
+__pycache__/
+*.pyc
+build/
+dist/
+bin/
+.ui-profile/
+presets.json
+*.spec

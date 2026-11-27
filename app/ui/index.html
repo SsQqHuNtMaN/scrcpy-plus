@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>scrcpy-plus</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png">
+<style>
+:root{
+  --bg:#111317;--panel:#171a20;--panel2:#1d2129;--panel3:#252a34;
+  --line:#282d37;--line2:#353c49;
+  --fg:#e5e7eb;--mut:#9ca3af;--dim:#6b7280;
+  --acc:#3b82f6;--acc-h:#2563eb;
+  --ok:#22c55e;--warn:#eab308;--bad:#ef4444;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font:13px/1.45 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  color:var(--fg);background:var(--bg);overflow:hidden;-webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#2c313c;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#3a4150}
+
+.app{display:grid;grid-template-rows:42px 1fr auto;height:100vh}
+
+/* ---------- header ---------- */
+header{
+  display:flex;align-items:center;gap:10px;padding:0 16px;
+  border-bottom:1px solid var(--line);background:var(--panel);
+}
+.brand{font-size:13.5px;font-weight:600;letter-spacing:.1px}
+.sp{flex:1}
+.hstat{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--dim);flex:none;display:inline-block}
+.dot.on{background:var(--ok)}
+.dot.ready{background:var(--acc)}
+.dot.warn{background:var(--warn)}
+.dot.bad{background:var(--bad)}
+
+/* ---------- buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:30px;padding:0 12px;border-radius:4px;font-weight:500;font-size:12.5px;
+  border:1px solid var(--line2);background:var(--panel2);white-space:nowrap;
+}
+.btn:hover{background:var(--panel3)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.primary:hover{background:var(--acc-h);border-color:var(--acc-h)}
+.btn.danger{color:#fca5a5;border-color:#5c2828;background:#2a1719}
+.btn.danger:hover{background:#3a1d20}
+.btn.hl{border-color:var(--warn);color:#fde047}
+.lnk{color:var(--mut);font-size:12px;padding:2px 6px;border-radius:4px}
+.lnk:hover{color:var(--fg);background:var(--panel3)}
+
+/* ---------- layout ---------- */
+.main{display:grid;grid-template-columns:256px 1fr;min-height:0}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.aside-h{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mut);font-weight:600}
+.cnt{font-family:var(--mono);font-size:11.5px;color:var(--dim);font-weight:400}
+#devlist{flex:1;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
+.dev{
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;
+  width:100%;text-align:left;padding:8px 10px;border-radius:4px;border:1px solid transparent;
+}
+.dev:hover{background:var(--panel2)}
+.dev.sel{background:var(--panel3);border-color:var(--line2)}
+.meta{min-width:0}
+.nm{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sn{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:11.5px;margin-top:2px}
+.fps{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--dim);text-align:right;white-space:nowrap}
+.fps.ok{color:var(--ok)}.fps.warn{color:var(--warn)}
+.devempty{padding:24px 12px;text-align:center;color:var(--dim);font-size:12px}
+.aside-f{padding:8px 10px;border-top:1px solid var(--line)}
+
+#content{overflow:auto;padding:16px 20px;min-height:0}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px}
+
+/* ---------- top bar ---------- */
+.topbar{display:grid;grid-template-columns:1fr auto auto;gap:20px;align-items:center;padding:14px 18px}
+.devtitle{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.devtitle h1{font-size:18px;font-weight:600;line-height:1.2}
+.devtitle small{font-family:var(--mono);font-size:12px;color:var(--dim)}
+.devsub{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--mut)}
+.fpsbox{display:flex;align-items:center;gap:14px;padding:0 16px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.fpsnum{font-family:var(--mono);font-size:22px;font-weight:600;line-height:1;min-width:84px}
+.fpsnum small{font-size:12px;color:var(--dim);font-weight:400}
+.spark svg{width:140px;height:34px;display:block}
+.sparkl{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:2px;text-align:right}
+.hb{display:flex;gap:8px;align-items:center}
+
+/* ---------- panels ---------- */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.panel{padding-bottom:6px}
+.card-h{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.card-h h3{font-size:13px;font-weight:600}
+.card-h .hint{color:var(--dim);font-size:11.5px}
+
+.row{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:12px;padding:8px 16px}
+.row+.row{border-top:1px solid var(--line)}
+.lbl{color:var(--mut);font-size:12.5px}
+.grp.off{opacity:.35;pointer-events:none}
+.sep{height:1px;background:var(--line)}
+
+.seg{justify-self:start;display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px;gap:2px}
+.seg button{height:26px;padding:0 10px;border-radius:3px;color:var(--mut);font-size:12px;display:inline-flex;align-items:center;gap:5px}
+.seg button:hover{color:var(--fg)}
+.seg button.on{background:var(--panel3);color:var(--fg)}
+.seg button em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--dim)}
+
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chips button{height:26px;min-width:42px;padding:0 9px;border-radius:4px;background:var(--bg);border:1px solid var(--line);color:var(--mut);font-family:var(--mono);font-size:12px}
+.chips button:hover{border-color:var(--line2);color:var(--fg)}
+.chips button.on{background:#1e3a5f;border-color:var(--acc);color:#dbeafe}
+
+.select{appearance:none;height:30px;width:100%;max-width:220px;padding:0 28px 0 10px;border-radius:4px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;border:1px solid var(--line);font-family:var(--mono);font-size:12px;outline:none;cursor:pointer}
+.select:focus,.inp:focus{border-color:var(--acc)}
+.select option{background:var(--panel)}
+.inp{height:30px;width:100%;max-width:220px;padding:0 10px;border-radius:4px;background:var(--bg);border:1px solid var(--line);outline:none;font-size:12.5px}
+.inp.mono{font-family:var(--mono);max-width:120px}
+.inp.iso-inp{width:84px;height:28px;text-align:right;font-size:14.5px;font-weight:600}
+
+.sw{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;color:var(--mut);font-size:12px}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw span{width:34px;height:18px;border-radius:99px;background:var(--bg);border:1px solid var(--line2);position:relative;transition:.15s;flex:none}
+.sw span::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--mut);transition:.15s}
+.sw input:checked+span{background:var(--acc);border-color:var(--acc)}
+.sw input:checked+span::after{left:18px;background:#fff}
+.sw input:disabled+span{opacity:.4}
+
+/* slider */
+.slider{padding:10px 16px 12px;border-top:1px solid var(--line)}
+.slider-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.big{font-family:var(--mono);font-size:18px;font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;outline:none;cursor:pointer;
+  background:linear-gradient(90deg,var(--acc),var(--acc)) 0/var(--p,50%) 100% no-repeat,var(--bg)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#e5e7eb;border:1px solid #000}
+input[type=range].center{background:var(--bg)}
+.ticks{display:flex;justify-content:space-between;margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.ticks.abs{display:block;position:relative;height:16px}
+.ticks.abs span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;cursor:pointer}
+.ticks.abs span:hover{color:var(--fg)}
+.custom{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--dim);font-size:11.5px}
+
+/* empty */
+.empty{height:100%;display:grid;place-content:center;text-align:center;color:var(--dim);font-size:13px}
+
+/* drawer */
+.drawer{border-top:1px solid var(--line);background:var(--panel)}
+.dbar{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;cursor:pointer;user-select:none;color:var(--mut);font-size:12px}
+.dbar:hover{color:var(--fg)}
+.dbar svg{transition:transform .15s}
+.drawer.open .dbar svg{transform:rotate(180deg)}
+#log{display:none;height:165px;overflow:auto;padding:4px 14px 10px;font:11.5px/1.6 var(--mono);color:#9ca3af;white-space:pre-wrap;word-break:break-all;background:var(--bg);border-top:1px solid var(--line)}
+.drawer.open #log{display:block}
+#log .t{color:var(--dim);margin-right:8px}
+#log .e{color:var(--bad)}#log .a{color:#93c5fd}#log .g{color:var(--ok)}
+
+/* toast */
+#toast{position:fixed;right:18px;bottom:44px;opacity:0;background:var(--panel3);border:1px solid var(--line2);padding:7px 12px;border-radius:4px;font-size:12px;transition:.2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+
+@media (max-width:1050px){.grid{grid-template-columns:1fr}.spark{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">scrcpy-plus</div>
+    <div class="sp"></div>
+    <div class="hstat" id="connpill"></div>
+    <div class="hstat" id="runstat"></div>
+  </header>
+
+  <div class="main">
+    <aside>
+      <div class="aside-h"><span>设备</span><span class="cnt" id="devcount">0</span></div>
+      <div id="devlist"></div>
+      <div class="aside-f"><button class="btn danger" id="stopall" style="width:100%">全部停止</button></div>
+    </aside>
+    <section id="content"></section>
+  </div>
+
+  <footer class="drawer open" id="drawer">
+    <div class="dbar" id="dbar">
+      <span>日志 <span class="cnt" id="logcnt">0</span></span>
+      <div class="sp"></div>
+      <button class="lnk" id="clr">清空</button>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
+    </div>
+    <pre id="log"></pre>
+  </footer>
+</div>
+<div id="toast"></div>
+
+<script>
+const DEMO = location.search.includes('demo');
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SHUT = [['33333333','1/30'],['20000000','1/50'],['16666667','1/60'],['10000000','1/100'],['8333333','1/120'],['5000000','1/200']];
+const LIVE = new Set(['ae_mode','exposure_ns','iso','ae_lock','ae_comp','fps_lock']);
+const BITRATES = ['4M','6M','8M','12M','16M'];
+const LOCKS = [['0','关'],['24','24'],['25','25'],['30','30'],['60','60']];
+const ISO_STOPS = [50,100,200,400,800,1600,3200,6400,12800];
+const ISO_POW = 0.18;
+const ISO_MIN_P = Math.pow(ISO_STOPS[0], ISO_POW), ISO_MAX_P = Math.pow(ISO_STOPS[ISO_STOPS.length - 1], ISO_POW);
+const isoRatio = v => (Math.pow(Math.max(ISO_STOPS[0], Math.min(ISO_STOPS[ISO_STOPS.length - 1], +v || 200)), ISO_POW) - ISO_MIN_P) / (ISO_MAX_P - ISO_MIN_P);
+const isoBar = r => `calc(7px + (100% - 14px) * ${r.toFixed(4)})`;
+
+let S = {devices: []}, sel = null, forms = {}, logId = 0, built = null, timers = {}, needRestart = {}, logLines = 0, heroRun = null;
+
+async function api(path, body) {
+  if (DEMO) return demoApi(path, body);
+  const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)} : undefined);
+  return r.json();
+}
+const cur = () => S.devices.find(d => d.serial === sel) || null;
+
+async function tick() {
+  let d;
+  try { d = await api('/api/state?since=' + logId); }
+  catch (e) { $('#connpill').innerHTML = '<i class="dot bad"></i>后端断开'; return; }
+  $('#connpill').innerHTML = d.server_ok ? '' : '<i class="dot warn"></i>缺少 scrcpy-server-custom';
+  S = d;
+  if (d.logs && d.logs.length) pushLogs(d.logs);
+  logId = d.log_id || logId;
+  if (!S.devices.some(x => x.serial === sel)) { sel = S.devices[0] ? S.devices[0].serial : null; built = null; }
+  renderDevices();
+  renderMain();
+}
+
+function stInfo(d) {
+  if (d.running) return {dot:'on', text:'运行中'};
+  if (d.state === 'device') return {dot:'ready', text:'就绪'};
+  if (d.state === 'unauthorized') return {dot:'warn', text:'未授权'};
+  return {dot:'bad', text: d.state};
+}
+function target(d) { const f = forms[d.serial] || d.preset; const l = +f.fps_lock; return l > 0 ? l : (+f.fps || 30); }
+function fpsCls(d) { return d.fps == null ? '' : (d.fps >= target(d) - 2 ? 'ok' : 'warn'); }
+
+function renderDevices() {
+  $('#devcount').textContent = S.devices.length;
+  const run = S.devices.filter(d => d.running).length;
+  $('#runstat').innerHTML = run ? `<i class="dot on"></i>${run} 台运行中` : '';
+  const box = $('#devlist');
+  if (!S.devices.length) { box.innerHTML = '<div class="devempty">无设备</div>'; return; }
+  box.innerHTML = S.devices.map(d => {
+    const st = stInfo(d);
+    return `<button class="dev ${d.serial === sel ? 'sel' : ''}" data-s="${esc(d.serial)}">
+      <div class="meta"><div class="nm">${esc(d.name)}</div><div class="sn"><i class="dot ${st.dot}"></i>${st.text}</div></div>
+      <div class="fps ${d.running ? fpsCls(d) : ''}">${d.running ? ((d.fps ?? '..') + ' fps') : ''}</div>
+    </button>`;
+  }).join('');
+  box.querySelectorAll('.dev').forEach(b => b.onclick = () => { sel = b.dataset.s; built = null; renderDevices(); renderMain(); });
+}
+
+function renderMain() {
+  const d = cur();
+  if (!d) { if (built !== 'empty') { $('#content').innerHTML = '<div class="empty">未连接设备</div>'; built = 'empty'; heroRun = null; } return; }
+  if (!forms[d.serial]) forms[d.serial] = {...d.preset};
+  const key = d.serial + '|' + (d.cameras ? d.cameras.length : 'x') + '|' + d.state;
+  if (built !== key) { buildContent(d); built = key; heroRun = null; }
+  updateHero(d);
+}
+
+function buildContent(d) {
+  $('#content').innerHTML = `<div class="wrap">
+    <div class="card topbar">
+      <div>
+        <div class="devtitle"><h1>${esc(d.name)}</h1><small>${esc(d.serial)}</small></div>
+        <div class="devsub" id="h-eb"></div>
+      </div>
+      <div class="fpsbox">
+        <div class="fpsnum" id="h-fps">—</div>
+        <div class="spark"><svg id="h-spark" viewBox="0 0 140 34" preserveAspectRatio="none"></svg><div class="sparkl" id="h-avg"></div></div>
+      </div>
+      <div class="hb" id="h-btns"></div>
+    </div>
+    <div class="grid">
+      <div class="card panel" id="pic"></div>
+      <div class="card panel" id="exp"></div>
+    </div>
+  </div>`;
+  renderControls(d);
+}
+
+function camsOf(d) {
+  if (d.cameras && d.cameras.length) return d.cameras;
+  const sizes = ['3840x2160','2560x1440','1920x1080','1280x720'];
+  return [{id:'0', facing:'back', sizes, fps_list:['24','30'], high_speed:[]}, {id:'1', facing:'front', sizes, fps_list:['24','30'], high_speed:[]}];
+}
+function picOpts(d) {
+  const f = forms[d.serial], cams = camsOf(d);
+  const cam = cams.find(c => c.id === String(f.camera_id)) || cams[0];
+  const hs = f.high_speed && cam.high_speed.length;
+  const sizes = hs ? cam.high_speed.map(h => h.size) : cam.sizes;
+  const fpsList = hs ? [...new Set(cam.high_speed.flatMap(h => h.fps))] : cam.fps_list;
+  return {cams, cam, sizes, fpsList};
+}
+function fixPicture(d) {
+  const f = forms[d.serial], o = picOpts(d);
+  f.camera_id = o.cam.id;
+  if (!o.cam.high_speed.length) f.high_speed = false;
+  if (o.sizes.length && !o.sizes.includes(f.size)) f.size = o.sizes.includes('1920x1080') ? '1920x1080' : o.sizes[0];
+  if (o.fpsList.length && !o.fpsList.includes(String(f.fps))) f.fps = o.fpsList.includes('30') ? '30' : o.fpsList[o.fpsList.length - 1];
+}
+const facingCN = f => ({back:'后置', front:'前置', external:'外接'}[f] || f);
+const nearestIsoStop = r => {
+  let best = ISO_STOPS[0], diff = Infinity;
+  ISO_STOPS.forEach(s => { const d = Math.abs(r - isoRatio(s)); if (d < diff) { diff = d; best = s; } });
+  return best;
+};
+const shutLabel = ns => { const m = SHUT.find(s => s[0] === String(ns)); return m ? m[1] + 's' : (ns ? '1/' + Math.round(1e9 / ns) + 's' : '—'); };
+
+function renderControls(d) {
+  fixPicture(d);
+  const f = forms[d.serial], o = picOpts(d), manual = f.ae_mode === 'off';
+  const chips = (k, list, val) => `<div class="chips">${list.map(([v, l]) => `<button data-k="${k}" data-v="${esc(v)}" class="${String(val) === String(v) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+
+  $('#pic').innerHTML = `
+    <div class="card-h"><h3>画面</h3><span class="hint">${!d.cameras && d.probing ? '读取中…' : ''}</span><div class="sp"></div><button class="lnk" id="reprobe">重新读取</button></div>
+    <div class="row"><div class="lbl">镜头</div><div class="seg">${o.cams.map(c => `<button data-k="camera_id" data-v="${esc(c.id)}" class="${c.id === String(f.camera_id) ? 'on' : ''}">${facingCN(c.facing)}<em>#${esc(c.id)}</em></button>`).join('')}</div></div>
+    <div class="row"><div class="lbl">分辨率</div><select class="select" data-k="size">${o.sizes.map(s => `<option ${s === f.size ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="row"><div class="lbl">帧率</div>${chips('fps', o.fpsList.map(x => [x, x]), f.fps)}</div>
+    <div class="row"><div class="lbl">锁帧</div>${chips('fps_lock', LOCKS, f.fps_lock)}</div>
+    <div class="row"><div class="lbl">码率</div>${chips('bit_rate', BITRATES.map(x => [x, x]), f.bit_rate)}</div>
+    <div class="row"><div class="lbl">高速模式</div>
+      <label class="sw"><input type="checkbox" data-k="high_speed" ${f.high_speed ? 'checked' : ''} ${o.cam.high_speed.length ? '' : 'disabled'}><span></span></label></div>
+    <div class="row"><div class="lbl">无边框</div>
+      <label class="sw"><input type="checkbox" data-k="borderless" ${f.borderless ? 'checked' : ''}><span></span></label></div>
+    <div class="row"><div class="lbl">窗口标题</div><input class="inp" data-k="window_title" value="${esc(f.window_title)}"></div>`;
+
+  const iso = +f.iso || 200, rIso = isoRatio(iso), comp = +f.ae_comp || 0;
+  $('#exp').innerHTML = `
+    <div class="card-h"><h3>曝光</h3></div>
+    <div class="row"><div class="lbl">模式</div><div class="seg">
+      <button data-k="ae_mode" data-v="off" class="${manual ? 'on' : ''}">手动</button>
+      <button data-k="ae_mode" data-v="auto" class="${manual ? '' : 'on'}">自动</button></div></div>
+    <div class="grp ${manual ? '' : 'off'}">
+      <div class="row"><div class="lbl">快门</div>${chips('exposure_ns', SHUT, f.exposure_ns)}</div>
+      <div class="slider">
+        <div class="slider-h"><div class="lbl">ISO</div><input class="inp mono iso-inp" id="iso-inp" type="text" inputmode="numeric" value="${iso}"></div>
+        <input type="range" id="iso" min="0" max="1000" step="1" value="${Math.round(rIso * 1000)}" style="--p:${isoBar(rIso)}">
+        <div class="ticks abs" id="iso-ticks">${ISO_STOPS.map(v => `<span data-iso="${v}" style="left:${isoBar(isoRatio(v))}">${v}</span>`).join('')}</div>
+        <div class="custom">自定义快门 <input class="inp mono" data-k="exposure_ns" value="${esc(f.exposure_ns)}"> ns (${shutLabel(f.exposure_ns)})</div>
+      </div>
+    </div>
+    <div class="sep"></div>
+    <div class="grp ${manual ? 'off' : ''}">
+      <div class="slider">
+        <div class="slider-h"><div class="lbl">曝光补偿</div><div class="big" id="compv">${comp > 0 ? '+' : ''}${comp}</div></div>
+        <input type="range" id="comp" min="-6" max="6" step="1" value="${comp}" class="center" style="${compBg(comp)}">
+        <div class="ticks"><span>-6</span><span>-4</span><span>-2</span><span>0</span><span>+2</span><span>+4</span><span>+6</span></div>
+      </div>
+      <div class="row"><div class="lbl">锁定曝光</div><label class="sw"><input type="checkbox" data-k="ae_lock" ${f.ae_lock ? 'checked' : ''}><span></span></label></div>
+    </div>`;
+
+  wire(d);
+}
+function compBg(v) {
+  const c = 50, p = 50 + v / 12 * 100, a = Math.min(c, p), b = Math.max(c, p);
+  return `background:linear-gradient(90deg,var(--bg) ${a}%,var(--acc) ${a}%,var(--acc) ${b}%,var(--bg) ${b}%)`;
+}
+
+function wire(d) {
+  const s = d.serial;
+  ['#pic', '#exp'].forEach(id => {
+    const el = $(id);
+    el.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => set(b.dataset.k, b.dataset.v, true));
+    el.querySelectorAll('select[data-k]').forEach(x => x.onchange = () => set(x.dataset.k, x.value, true));
+    el.querySelectorAll('input[type=checkbox][data-k]').forEach(x => x.onchange = () => set(x.dataset.k, x.checked, true));
+    el.querySelectorAll('input.inp[data-k]').forEach(x => x.oninput = () => set(x.dataset.k, x.value.trim(), false));
+  });
+  const iso = $('#iso'), isoInp = $('#iso-inp');
+  const setSliderByIso = v => { const r = isoRatio(v); iso.value = Math.round(r * 1000); iso.style.setProperty('--p', isoBar(r)); };
+  iso.oninput = () => {
+    const v = nearestIsoStop(+iso.value / 1000);
+    setSliderByIso(v);
+    isoInp.value = v;
+    set('iso', String(v), false);
+  };
+  isoInp.oninput = () => {
+    const raw = isoInp.value.trim();
+    if (!/^\d+$/.test(raw) || +raw <= 0) return;
+    setSliderByIso(+raw);
+    set('iso', raw, false);
+  };
+  $('#iso-ticks').querySelectorAll('span[data-iso]').forEach(sp => sp.onclick = () => {
+    const v = +sp.dataset.iso;
+    setSliderByIso(v);
+    isoInp.value = v;
+    set('iso', String(v), false);
+  });
+  const comp = $('#comp');
+  comp.oninput = () => {
+    const v = +comp.value;
+    comp.setAttribute('style', compBg(v));
+    $('#compv').textContent = (v > 0 ? '+' : '') + v;
+    set('ae_comp', String(v), false);
+  };
+  $('#reprobe').onclick = () => api('/api/probe', {serial: s});
+}
+
+function set(k, v, rebuild) {
+  const d = cur(); if (!d) return;
+  const f = forms[d.serial];
+  if (f[k] === v) return;
+  f[k] = v;
+  if (rebuild) renderControls(d);
+  sync(d.serial, k);
+  updateHero(d);
+}
+
+function sync(serial, k) {
+  clearTimeout(timers[serial]);
+  timers[serial] = setTimeout(() => {
+    const d = S.devices.find(x => x.serial === serial);
+    const live = d && d.running && LIVE.has(k);
+    api(live ? '/api/props' : '/api/preset', {serial, cfg: forms[serial]});
+  }, (k === 'iso' || k === 'ae_comp') ? 90 : 180);
+  const d = S.devices.find(x => x.serial === serial);
+  if (d && d.running && !LIVE.has(k) && k !== 'window_title') {
+    needRestart[serial] = true; heroRun = null;
+  }
+}
+
+function updateHero(d) {
+  const f = forms[d.serial]; if (!f || !$('#h-eb')) return;
+  const st = stInfo(d), tgt = target(d);
+  $('#h-eb').innerHTML = `<i class="dot ${st.dot}"></i>${st.text}`;
+
+  const fps = d.running ? d.fps : null;
+  $('#h-fps').innerHTML = `${fps == null ? (d.running ? '..' : '—') : fps} <small>/ ${tgt} fps</small>`;
+  $('#h-fps').style.color = fps == null ? 'var(--dim)' : (fps >= tgt - 2 ? 'var(--fg)' : 'var(--warn)');
+
+  const h = d.hist || [], W = 140, H = 34;
+  if (h.length > 1) {
+    const max = Math.max(tgt + 4, ...h), pts = h.map((v, i) => [i / (h.length - 1) * W, H - 3 - v / max * (H - 6)]);
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+    const ty = (H - 3 - tgt / max * (H - 6)).toFixed(1);
+    $('#h-spark').innerHTML = `<line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="#353c49" stroke-dasharray="3 3"/><path d="${line}" fill="none" stroke="#60a5fa" stroke-width="1.5" stroke-linejoin="round"/>`;
+    $('#h-avg').textContent = 'avg ' + (h.reduce((a, b) => a + b, 0) / h.length).toFixed(1);
+  } else {
+    $('#h-spark').innerHTML = `<line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#282d37"/>`;
+    $('#h-avg').textContent = '';
+  }
+
+  const runKey = d.running + '|' + d.state + '|' + !!needRestart[d.serial];
+  if (heroRun === runKey) return;
+  heroRun = runKey;
+  const B = $('#h-btns'), s = d.serial;
+  if (d.running) {
+    B.innerHTML = `<button class="btn ${needRestart[s] ? 'hl' : ''}" id="b-re">重启</button><button class="btn danger" id="b-stop">停止</button><button class="btn" id="b-copy">复制命令</button>`;
+    $('#b-re').onclick = () => { needRestart[s] = false; heroRun = null; api('/api/restart', {serial: s, cfg: forms[s]}); };
+    $('#b-stop').onclick = () => api('/api/stop', {serial: s});
+    $('#b-copy').onclick = () => copyCmd(d);
+  } else {
+    const ok = d.state === 'device';
+    B.innerHTML = `<button class="btn primary" id="b-start" ${ok ? '' : 'disabled'}>${ok ? '启动' : '未授权'}</button><button class="btn" id="b-copy">复制命令</button>`;
+    $('#b-start').onclick = async () => {
+      needRestart[s] = false;
+      const r = await api('/api/start', {serial: s, cfg: forms[s]});
+      if (!r.ok) toast('启动失败: ' + r.msg);
+    };
+    $('#b-copy').onclick = () => copyCmd(d);
+  }
+}
+
+function copyCmd(d) {
+  const f = forms[d.serial];
+  const p = ['scrcpy-custom', '-Serial ' + d.serial, '-CameraId ' + f.camera_id, '-Size ' + f.size, '-Fps ' + f.fps, '-FpsLock ' + f.fps_lock, '-BitRate ' + f.bit_rate, `-WindowTitle "${f.window_title}"`];
+  if (f.borderless) p.push('-Borderless');
+  if (f.ae_mode === 'off') p.push('-AeMode off', '-ExposureNs ' + f.exposure_ns, '-Iso ' + f.iso);
+  else { p.push('-AeMode ""'); if (f.ae_lock) p.push('-AeLock'); if (+f.ae_comp) p.push('-AeComp ' + f.ae_comp); }
+  navigator.clipboard.writeText(p.join(' ')).then(() => toast('已复制'));
+}
+
+function pushLogs(list) {
+  const el = $('#log'), atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+  const html = list.map(l => {
+    const m = l.m, c = /错误|ERROR|failed|失败/i.test(m) ? 'e' : /Custom camera|Live-updated|\[能力\]/.test(m) ? 'a' : /\[启动\]|\[设备\].*device$/.test(m) ? 'g' : '';
+    return `<div><span class="t">${l.t}</span><span class="${c}">${esc(m)}</span></div>`;
+  }).join('');
+  el.insertAdjacentHTML('beforeend', html);
+  logLines += list.length;
+  while (el.childElementCount > 600) el.firstElementChild.remove();
+  $('#logcnt').textContent = logLines;
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+let toastT;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+$('#dbar').onclick = e => { if (e.target.id !== 'clr') $('#drawer').classList.toggle('open'); };
+$('#clr').onclick = () => { $('#log').innerHTML = ''; logLines = 0; $('#logcnt').textContent = 0; };
+$('#stopall').onclick = () => api('/api/stop', {all: true});
+
+function demoApi(path) {
+  if (!path.startsWith('/api/state')) return Promise.resolve({ok: true});
+  const honor = [
+    {id:'0', facing:'back', default_size:'4064x3048', fps_list:['7','10','15','24','25','30'], sizes:['4064x3048','3840x2160','2560x1440','1920x1080','1280x720'], high_speed:[{size:'1920x1080', fps:['120','240']},{size:'1280x720', fps:['120','240']}]},
+    {id:'1', facing:'front', default_size:'4096x3072', fps_list:['10','15','24','30'], sizes:['4096x3072','3840x2160','1920x1080','1280x720'], high_speed:[]}];
+  const base = {camera_id:'0', size:'1920x1080', fps:'30', fps_lock:'30', bit_rate:'6M', high_speed:false, ae_mode:'off', exposure_ns:'20000000', iso:'200', ae_lock:false, ae_comp:'', window_title:'Cam-DNP_AN00'};
+  const hist = Array.from({length: 60}, (_, i) => i > 8 && i < 13 ? 27 + (i % 2) : 30 - (i % 17 === 0 ? 1 : 0));
+  return Promise.resolve({server_ok: true, log_id: 3, logs: logId ? [] : [
+      {id:1, t:'00:31:02', m:'[设备] DNP_AN00 (AHHSUT5A16003710) -> device'},
+      {id:2, t:'00:31:04', m:'[能力] AHHSUT5A16003710: #0 back 36档分辨率，#1 front 32档分辨率'},
+      {id:3, t:'00:31:09', m:'[AHHS] [server] INFO: Custom camera ae_mode=OFF'}],
+    devices: [
+      {serial:'AHHSUT5A16003710', name:'DNP_AN00', model:'DNP_AN00', state:'device', running:true, fps:30, hist, preset:base, cameras:honor, probing:false},
+      {serial:'R5CT21XKQ9M', name:'SM_S9180', model:'SM_S9180', state:'device', running:false, fps:null, hist:[], preset:{...base, window_title:'Cam-SM_S9180', iso:'400'}, cameras:null, probing:true},
+      {serial:'192.168.1.50:5555', name:'192.168.1.50:5555', model:'', state:'unauthorized', running:false, fps:null, hist:[], preset:base, cameras:null, probing:false}]});
+}
+
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
