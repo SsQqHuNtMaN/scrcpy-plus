@@ -1,99 +1,64 @@
 <div align="center">
 
-<img src="app/ui/icon.png" alt="scrcpy-plus" width="76" />
+<img src="app/ui/icon.png" alt="scrcpy-plus" width="64" />
 
 # scrcpy-plus
 
-基于 [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)（v3.3.1）的图形控制台与 Camera2 实时调参增强版
+给 [scrcpy](https://github.com/Genymobile/scrcpy)（v3.3.1）加了个图形界面和手动曝光控制，用来拿手机当电脑摄像头。
 
 [![Release](https://img.shields.io/github/v/release/SsQqHuNtMaN/scrcpy-plus?style=flat-square&color=3b82f6)](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest)
-[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-1f2937?style=flat-square)](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest)
-[![Android](https://img.shields.io/badge/Android-12%2B-1f2937?style=flat-square)](#快速开始)
 [![License](https://img.shields.io/badge/License-Apache--2.0-1f2937?style=flat-square)](LICENSE)
-
-[下载便携版](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) · [功能对比](#功能对比) · [快速开始](#快速开始) · [工作原理](#工作原理) · [从源码构建](#从源码构建)
 
 </div>
 
 <p align="center">
-  <img src="docs/preview.png" alt="scrcpy-plus 界面预览" width="900" />
+  <img src="docs/preview.png" alt="scrcpy-plus" width="880" />
 </p>
 
----
+## 为什么做这个
 
-## 功能对比
+拿 `scrcpy --video-source=camera` 把安卓手机当摄像头时，光线一暗，手机自动曝光就会偷偷把帧率压到 24fps 甚至更低，而且原版只能纯命令行启动，想换分辨率、调亮度、看多台手机状态都很折腾。
 
-把 Android 手机当作电脑高画质摄像头时，原版 `scrcpy` 仅支持基础命令行启动，暗光下会自动降帧且无法固定快门或 ISO。`scrcpy-plus` 在保留原版低延迟的基础上，增加了桌面控制界面与不中断画面的参数热更新能力：
+`scrcpy-plus` 只干了两件事：
 
-| 特性 | 原版 `scrcpy` | `scrcpy-plus` |
-| --- | --- | --- |
-| 交互方式 | 纯命令行参数 | 多机位桌面控制台，自动检测设备与镜头能力 |
-| 曝光与 ISO | 仅自动曝光，不支持手动调节 | 手动/自动切换，支持 `1/30`～`1/200` 快门与 `50～12800` ISO |
-| 运行中调亮度 | 不支持 | **实时热更新**，拖动滑块或改参数不断流、不黑屏 |
-| 帧率控制 | 依赖设备自动曝光分配 | 支持 `CONTROL_AE_TARGET_FPS_RANGE` 强制锁帧 + 60 秒帧率曲线 |
-| 窗口与配置 | 每次手动输入参数 | 支持无边框模式、自定义标题，按设备自动保存 `presets.json` |
-| 部署方式 | 需配置 PATH / 命令脚本 | 开箱即用便携包，内置 `scrcpy`、`adb` 与定制版服务端 |
+1. **加了手动/自动曝光开关**：改了几行 `scrcpy-server` 的 Camera2 代码，可以直接关掉自动曝光，手动锁快门、调 ISO、锁帧率。推流过程中拖动 ISO 或切快门是实时生效的，画面不用断。
+2. **加了个 GUI**：插上手机自动识别，顺便把这台手机支持哪些镜头、分辨率、帧率拉出来给你点选。同时连多台手机也能分别开、各自记忆配置（存在本地 `presets.json`）。
 
----
+> 界面是用系统自带的 Microsoft Edge `--app` 模式跑的本地网页，所以包里没塞 Electron。也正因为这个原因，打包出来的便携版只有不到 20MB。
 
-## 快速开始
+## 怎么用
 
-1. 前往 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.0.0-win64.zip` 并解压到任意目录。
-2. 在手机 **开发者选项** 中开启 **USB 调试**，用数据线连接电脑并在手机端点击允许。
-3. 双击运行 **`scrcpy-plus.exe`**，在左侧列表选中设备后点击 **启动**。
+1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.0.0-win64.zip`，解压。
+2. 手机打开 **开发者选项 → USB 调试**，插上数据线，在手机上点「允许」。
+3. 双击 `scrcpy-plus.exe`，左侧选设备，点 **启动**。
 
-> [!NOTE]
-> - 电脑端需 **Windows 10 / 11**（界面基于系统内置 Microsoft Edge 独立窗口渲染，无需额外安装运行库）。
-> - 手机端需 **Android 12 及以上**（Camera 采集接口的最低系统要求）。
+压缩包里已经带了 `scrcpy`、`adb` 和改好的 `scrcpy-server-custom`，不用自己装 Python 或配环境变量。
 
----
+**系统要求**
+- 电脑：Windows 10 / 11（需要系统里有 Edge）
+- 手机：Android 12 及以上（少数机型厂商限制了第三方 Camera2 的手动曝光接口，如果调 ISO 没反应可以切回自动模式用 `AE_LOCK` 或曝光补偿）
 
-## 工作原理
-
-`scrcpy-plus` 由轻量本地控制台与改造后的 `scrcpy-server` 两部分组成：
-
-1. **控制台（`app/scrcpy_plus.py`）**：启动本地回环服务并拉起独立应用窗口，自动轮询 `adb devices`、探测 `--list-camera-sizes` 能力，并将参数变更防抖后写入手机端临时属性。
-2. **服务端热更新（`server-patch/CameraCapture.patch`）**：在原版 `CameraCapture.java` 中每 `300ms` 检查一次 `debug.scrcpy.*` 属性签名，检测到变化即重建 `CaptureRequest` 并调用 `setRepeatingRequest` 刷新，实现不断流调参。
+## 源码与构建
 
 <details>
-<summary>展开查看支持的系统属性（debug.scrcpy.*）</summary>
+<summary>自己跑源码或重新打包看这里</summary>
 
-| 属性名 | 示例值 | 对应 Camera2 参数 |
-| --- | --- | --- |
-| `debug.scrcpy.fps_lock` | `30` | `CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE` |
-| `debug.scrcpy.ae_mode` | `off` | `CaptureRequest.CONTROL_AE_MODE` |
-| `debug.scrcpy.exposure_ns` | `20000000` | `CaptureRequest.SENSOR_EXPOSURE_TIME`（纳秒） |
-| `debug.scrcpy.iso` | `200` | `CaptureRequest.SENSOR_SENSITIVITY` |
-| `debug.scrcpy.ae_lock` | `1` | `CaptureRequest.CONTROL_AE_LOCK` |
-| `debug.scrcpy.ae_comp` | `-2` | `CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION` |
-
-</details>
-
----
-
-## 从源码构建
-
-<details>
-<summary>展开查看源码运行与便携包构建步骤</summary>
-
-**直接从源码运行**（需提前将 `scrcpy`、`adb` 加入 `PATH`，并将定制版 `scrcpy-server-custom` 放在仓库根目录）：
+从源码直接跑（需要系统 PATH 里有 `scrcpy` 和 `adb`，以及编好的 `scrcpy-server-custom`）：
 
 ```powershell
 python app/scrcpy_plus.py
 ```
 
-**构建便携版压缩包**（需预先准备 `.build-venv` 并安装 `pyinstaller`）：
+打便携版 zip（`.build-venv` 里装好 `pyinstaller` 后）：
 
 ```powershell
 .\scripts\build_release.ps1 -Version v1.0.0
 ```
 
-如需自行编译定制版 `scrcpy-server`，可将 `server-patch/CameraCapture.patch` 应用到 [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) 的 `v3.3.1` 标签源码后执行 `.\gradlew.bat :server:assembleRelease`。
+服务端改动在 `server-patch/CameraCapture.patch`，基于 `Genymobile/scrcpy` 的 `v3.3.1` 标签。核心思路就是在 `CameraCapture.java` 里每隔 300ms 读一次 `debug.scrcpy.*` 属性，有变化就重新 `setRepeatingRequest`。
 
 </details>
 
----
+## 协议
 
-## 协议与致谢
-
-本项目基于 [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)（v3.3.1）构建，遵循 **Apache License 2.0** 开源协议，详见 [LICENSE](LICENSE)。
+基于 [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)（v3.3.1）修改，按原项目使用 **Apache License 2.0**（见 [LICENSE](LICENSE)）。
