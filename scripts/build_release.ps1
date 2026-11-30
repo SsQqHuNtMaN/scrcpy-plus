@@ -48,6 +48,9 @@ Remove-Item $workDir -Recurse -Force -ErrorAction SilentlyContinue
     --icon (Join-Path $root "app\ui\icon.ico") `
     --add-data "$(Join-Path $root 'app\ui');ui" `
     --add-data "${binStage};bin" `
+    --collect-all webview `
+    --collect-all pythonnet `
+    --collect-all clr_loader `
     --distpath $distDir `
     --workpath $workDir `
     --specpath $workDir `

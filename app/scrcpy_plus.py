@@ -608,6 +608,13 @@ def apply_window_icon(ico_path: Path):
                     user32.SendMessageW(hwnd, 0x0080, 1, h_big)
                 if h_sm:
                     user32.SendMessageW(hwnd, 0x0080, 0, h_sm)
+                try:
+                    dark = ctypes.c_int(1)
+                    ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                        hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark)
+                    )
+                except Exception:
+                    pass
             if applied_at is None:
                 applied_at = time.time()
             elif time.time() - applied_at > 2.0:
@@ -615,14 +622,7 @@ def apply_window_icon(ico_path: Path):
         time.sleep(0.25)
 
 
-def main():
-    ST.log("[启动] scrcpy-plus 控制台已就绪")
-    threading.Thread(target=device_loop, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    port = srv.server_address[1]
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{port}/"
-
+def run_edge_fallback(url: str):
     edge = find_edge()
     win = None
     if edge:
@@ -669,6 +669,45 @@ def main():
             break
         if not seen and time.time() - started > 90:
             break
+
+
+def main():
+    ST.log("[启动] scrcpy-plus 控制台已就绪")
+    threading.Thread(target=device_loop, daemon=True).start()
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{port}/"
+
+    used_webview = False
+    try:
+        import webview
+
+        w = webview.create_window(
+            "scrcpy-plus",
+            url,
+            width=1320,
+            height=860,
+            min_size=(900, 620),
+            background_color="#111317",
+        )
+
+        def _on_shown():
+            threading.Thread(target=apply_window_icon, args=(ICO_FILE,), daemon=True).start()
+
+        def _on_closed():
+            stop_all()
+            os._exit(0)
+
+        w.events.shown += _on_shown
+        w.events.closed += _on_closed
+        used_webview = True
+        webview.start(gui="edgechromium")
+    except Exception as exc:
+        prefix = "WebView2 启动失败" if used_webview else "pywebview 不可用"
+        ST.log(f"[窗口] {prefix}，回退浏览器模式: {exc}")
+        run_edge_fallback(url)
+
     stop_all()
     os._exit(0)
 

@@ -24,18 +24,18 @@
 1. **加了手动/自动曝光开关**：改了几行 `scrcpy-server` 的 Camera2 代码，可以直接关掉自动曝光，手动锁快门、调 ISO、锁帧率。推流过程中拖动 ISO 或切快门是实时生效的，画面不用断。
 2. **加了个 GUI**：插上手机自动识别，顺便把这台手机支持哪些镜头、分辨率、帧率拉出来给你点选。同时连多台手机也能分别开、各自记忆配置（存在本地 `presets.json`）。
 
-> 界面是用系统自带的 Microsoft Edge `--app` 模式跑的本地网页，所以包里没塞 Electron。也正因为这个原因，打包出来的便携版只有不到 20MB。
+> 界面通过系统自带 WebView2（`pywebview`）在原生桌面窗口中渲染，不塞 Electron，打包后的便携版约 20MB 出头。
 
 ## 怎么用
 
-1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.0.0-win64.zip`，解压。
+1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.2.0-win64.zip`，解压。
 2. 手机打开 **开发者选项 → USB 调试**，插上数据线，在手机上点「允许」。
 3. 双击 `scrcpy-plus.exe`，左侧选设备，点 **启动**。
 
 压缩包里已经带了 `scrcpy`、`adb` 和改好的 `scrcpy-server-custom`，不用自己装 Python 或配环境变量。
 
 **系统要求**
-- 电脑：Windows 10 / 11（需要系统里有 Edge）
+- 电脑：Windows 10 / 11（需要系统里有 WebView2 Runtime 或 Edge）
 - 手机：Android 12 及以上（少数机型厂商限制了第三方 Camera2 的手动曝光接口，如果调 ISO 没反应可以切回自动模式用 `AE_LOCK` 或曝光补偿）
 
 ## 源码与构建

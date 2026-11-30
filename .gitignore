@@ -6,4 +6,5 @@ dist/
 bin/
 .ui-profile/
 presets.json
+scrcpy-plus.cmd
 *.spec
