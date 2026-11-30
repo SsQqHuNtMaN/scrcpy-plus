@@ -478,12 +478,31 @@ function updateHero(d) {
 
 function copyCmd(d) {
   const f = forms[d.serial];
-  const p = ['scrcpy-plus', '-Serial ' + d.serial, '-CameraId ' + f.camera_id, '-Size ' + f.size, '-Fps ' + f.fps, '-FpsLock ' + f.fps_lock, '-BitRate ' + f.bit_rate, `-WindowTitle "${f.window_title}"`];
-  if (f.high_speed) p.push('-HighSpeed');
-  if (f.borderless) p.push('-Borderless');
-  if (f.audio && f.audio !== 'none') p.push('-Audio ' + f.audio);
-  if (f.ae_mode === 'off') p.push('-AeMode off', '-ExposureNs ' + f.exposure_ns, '-Iso ' + f.iso);
-  else { p.push('-AeMode ""'); if (f.ae_lock) p.push('-AeLock'); if (+f.ae_comp) p.push('-AeComp ' + f.ae_comp); }
+  const p = [
+    'scrcpy-plus',
+    '-s ' + d.serial,
+    '--video-source=camera',
+    '--camera-id=' + f.camera_id,
+    '--camera-size=' + f.size,
+    '--camera-fps=' + f.fps,
+    '--video-bit-rate=' + f.bit_rate,
+    `--window-title="${f.window_title}"`,
+  ];
+  if (f.high_speed) p.push('--camera-high-speed');
+  if (f.borderless) p.push('--window-borderless');
+  if (f.audio === 'mic') p.push('--audio-source=mic');
+  else if (f.audio === 'output') p.push('--audio-source=output');
+  else p.push('--no-audio');
+  if (+f.fps_lock > 0) p.push('--fps-lock=' + f.fps_lock);
+  if (f.ae_mode === 'off') {
+    p.push('--ae-mode=off');
+    if (f.exposure_ns) p.push('--exposure-ns=' + f.exposure_ns);
+    if (f.iso) p.push('--iso=' + f.iso);
+  } else {
+    if (f.ae_lock) p.push('--ae-lock');
+    if (+f.ae_comp) p.push('--ae-comp=' + f.ae_comp);
+  }
+  p.push('--print-fps');
   navigator.clipboard.writeText(p.join(' ')).then(() => toast('已复制'));
 }
 
@@ -526,10 +545,6 @@ function demoApi(path) {
       {serial:'192.168.1.50:5555', name:'192.168.1.50:5555', model:'', state:'unauthorized', running:false, fps:null, hist:[], preset:base, cameras:null, probing:false}]});
 }
 
-if (!DEMO) {
-  new EventSource('/api/events');
-  window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', '{}'));
-}
 tick();
 setInterval(tick, 1000);
 </script>

@@ -28,14 +28,20 @@
 
 ## 怎么用
 
-1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.2.0-win64.zip`，解压。
+1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.3.0-win64.zip`，解压。
 2. 手机打开 **开发者选项 → USB 调试**，插上数据线，在手机上点「允许」。
-3. 双击 `scrcpy-plus.exe`，左侧选设备，点 **启动**。
+3. 双击 `scrcpy-plus.exe` 打开界面，左侧选设备，点 **启动**。
 
 压缩包里已经带了 `scrcpy`、`adb` 和改好的 `scrcpy-server-custom`，不用自己装 Python 或配环境变量。
 
+**命令行用法**（参数与原版 `scrcpy` 完全一致，额外补充了曝光和锁帧参数）：
+
+```powershell
+scrcpy-plus.exe -s <序列号> --video-source=camera --camera-id=0 --camera-size=1920x1080 --camera-fps=30 --fps-lock=30 --ae-mode=off --exposure-ns=20000000 --iso=200
+```
+
 **系统要求**
-- 电脑：Windows 10 / 11（需要系统里有 WebView2 Runtime 或 Edge）
+- 电脑：Windows 10 / 11（需要系统里有 WebView2 Runtime）
 - 手机：Android 12 及以上（少数机型厂商限制了第三方 Camera2 的手动曝光接口，如果调 ISO 没反应可以切回自动模式用 `AE_LOCK` 或曝光补偿）
 
 ## 源码与构建

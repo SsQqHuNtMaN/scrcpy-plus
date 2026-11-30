@@ -1,4 +1,4 @@
-"""scrcpy-plus 控制台：本地 HTTP 后端 + Edge App 窗口前端（零第三方运行依赖）。"""
+"""scrcpy-plus：基于 scrcpy v3.3.1 的桌面控制台与 Camera2 实时曝光/ISO/锁帧增强版。"""
 import ctypes
 import ctypes.wintypes
 import json
@@ -9,7 +9,6 @@ import subprocess
 import sys
 import threading
 import time
-import webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,7 +25,6 @@ ICO_FILE = UI_DIR / "icon.ico"
 
 BIN_DIR = BUNDLE_DIR / "bin"
 PRESETS_PATH = APP_DIR / "presets.json"
-PROFILE_DIR = APP_DIR / ".ui-profile"
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 BOOL_KEYS = {"high_speed", "borderless", "ae_lock"}
@@ -53,7 +51,6 @@ def find_server_path() -> Path:
     for candidate in (
         BIN_DIR / "scrcpy-server-custom",
         APP_DIR / "scrcpy-server-custom",
-        Path(r"D:\Tools\scrcpy-custom\scrcpy-server-custom"),
     ):
         if candidate.exists():
             return candidate
@@ -71,15 +68,7 @@ def find_scrcpy() -> str:
     bundled = BIN_DIR / "scrcpy.exe"
     if bundled.exists():
         return str(bundled)
-    p = shutil.which("scrcpy")
-    if p and "chocolatey" in p.lower() and "\\bin\\" in p.lower():
-        real = Path(p).parent.parent / "lib" / "scrcpy" / "tools" / "scrcpy.exe"
-        if real.exists():
-            return str(real)
-    choco_real = Path(r"C:\ProgramData\chocolatey\lib\scrcpy\tools\scrcpy.exe")
-    if choco_real.exists():
-        return str(choco_real)
-    return p or "scrcpy"
+    return shutil.which("scrcpy") or "scrcpy"
 
 
 def build_subprocess_env() -> dict[str, str]:
@@ -107,12 +96,11 @@ def parse_adb_devices(output: str) -> list[dict]:
             if token.startswith("model:"):
                 model = token.split(":", 1)[1]
                 break
-        display_name = model if model else serial
         devices.append({
             "serial": serial,
             "state": state,
             "model": model,
-            "display_name": display_name,
+            "display_name": model or serial,
         })
     return devices
 
@@ -189,10 +177,6 @@ class State:
         self.logs: deque = deque(maxlen=800)
         self.log_id = 0
         self.presets = self._load()
-        self.last_seen = time.time()
-        self.seen = False
-        self.clients = 0
-        self.bye_at = None
 
     def _load(self):
         try:
@@ -243,22 +227,27 @@ def save_preset(serial, cfg):
 
 
 def prop_command(cfg: dict) -> str:
-    manual = cfg["ae_mode"] == "off"
-    comp = cfg["ae_comp"]
+    manual = cfg.get("ae_mode") == "off"
+    comp = str(cfg.get("ae_comp", ""))
+    fps_lock = str(cfg.get("fps_lock", "0"))
     pairs = [
-        ("fps_lock", cfg["fps_lock"] if cfg["fps_lock"] != "0" else ""),
+        ("fps_lock", fps_lock if fps_lock not in ("", "0") else ""),
         ("ae_mode", "off" if manual else ""),
-        ("exposure_ns", cfg["exposure_ns"] if manual else ""),
-        ("iso", cfg["iso"] if manual else ""),
-        ("ae_lock", "1" if (not manual and cfg["ae_lock"]) else ""),
+        ("exposure_ns", str(cfg.get("exposure_ns", "")) if manual else ""),
+        ("iso", str(cfg.get("iso", "")) if manual else ""),
+        ("ae_lock", "1" if (not manual and cfg.get("ae_lock")) else ""),
         ("ae_comp", comp if (not manual and comp not in ("", "0")) else ""),
     ]
     return "; ".join(f"setprop debug.scrcpy.{k} {v if v else chr(39) * 2}" for k, v in pairs)
 
 
 def set_props(serial, cfg):
+    adb_cmd = [find_adb()]
+    if serial:
+        adb_cmd += ["-s", serial]
+    adb_cmd += ["shell", prop_command(cfg)]
     try:
-        run([find_adb(), "-s", serial, "shell", prop_command(cfg)], timeout=8)
+        run(adb_cmd, timeout=8)
     except Exception as exc:
         ST.log(f"[错误] 下发参数失败 {serial}: {exc}")
 
@@ -487,34 +476,11 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if u.path == "/api/events":
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "keep-alive")
-            self.end_headers()
-            with ST.lock:
-                ST.clients += 1
-                ST.seen = True
-                ST.bye_at = None
-            try:
-                while True:
-                    self.wfile.write(b": ping\n\n")
-                    self.wfile.flush()
-                    time.sleep(5)
-            except Exception:
-                pass
-            finally:
-                with ST.lock:
-                    ST.clients = max(0, ST.clients - 1)
-            return
         if u.path == "/api/state":
             try:
                 since = int(parse_qs(u.query).get("since", ["0"])[0] or 0)
             except ValueError:
                 since = 0
-            ST.last_seen = time.time()
-            ST.seen = True
             self._json(state_payload(since))
             return
         self.send_error(404)
@@ -554,35 +520,19 @@ class Handler(BaseHTTPRequestHandler):
                 ST.cameras.pop(serial, None)
             probe(serial)
             return self._json({"ok": True})
-        if path == "/api/bye":
-            with ST.lock:
-                ST.bye_at = time.time()
-            return self._json({"ok": True})
         self._json({"ok": False, "msg": "unknown"}, 404)
 
 
-def find_edge():
-    candidates = [
-        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%LocalAppData%\Microsoft\Edge\Application\msedge.exe"),
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return c
-    return shutil.which("msedge")
-
-
-def apply_window_icon(ico_path: Path):
-    if sys.platform != "win32" or not ico_path.exists():
+def apply_window_style(ico_path: Path):
+    if sys.platform != "win32":
         return
     user32 = ctypes.windll.user32
-    cx_big = user32.GetSystemMetrics(11)
-    cx_sm = user32.GetSystemMetrics(49)
-    h_big = user32.LoadImageW(None, str(ico_path), 1, cx_big, cx_big, 0x10)
-    h_sm = user32.LoadImageW(None, str(ico_path), 1, cx_sm, cx_sm, 0x10)
-    if not (h_big or h_sm):
-        return
+    h_big = h_sm = None
+    if ico_path.exists():
+        cx_big = user32.GetSystemMetrics(11)
+        cx_sm = user32.GetSystemMetrics(49)
+        h_big = user32.LoadImageW(None, str(ico_path), 1, cx_big, cx_big, 0x10)
+        h_sm = user32.LoadImageW(None, str(ico_path), 1, cx_sm, cx_sm, 0x10)
 
     found = []
     EnumProc = ctypes.WINFUNCTYPE(ctypes.wintypes.BOOL, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
@@ -593,13 +543,12 @@ def apply_window_icon(ico_path: Path):
             if n > 0:
                 buf = ctypes.create_unicode_buffer(n + 1)
                 user32.GetWindowTextW(hwnd, buf, n + 1)
-                if buf.value.startswith("scrcpy-plus"):
+                if buf.value == "scrcpy-plus":
                     found.append(hwnd)
         return True
 
     cb = EnumProc(_cb)
-    applied_at = None
-    for _ in range(50):
+    for _ in range(40):
         found.clear()
         user32.EnumWindows(cb, 0)
         if found:
@@ -615,63 +564,97 @@ def apply_window_icon(ico_path: Path):
                     )
                 except Exception:
                     pass
-            if applied_at is None:
-                applied_at = time.time()
-            elif time.time() - applied_at > 2.0:
-                break
-        time.sleep(0.25)
+            break
+        time.sleep(0.15)
 
 
-def run_edge_fallback(url: str):
-    edge = find_edge()
-    win = None
-    if edge:
-        win = subprocess.Popen(
-            [
-                edge,
-                f"--app={url}",
-                f"--user-data-dir={PROFILE_DIR}",
-                "--window-size=1320,860",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-component-update",
-                "--disable-background-networking",
-                "--disable-sync",
-                "--disable-extensions",
-                "--disable-default-apps",
-                "--no-pings",
-                "--disk-cache-size=1048576",
-                "--disable-background-timer-throttling",
-                "--disable-renderer-backgrounding",
-                "--disable-features=Translate,msEdgeSidebarV2,OptimizationGuideModelDownloading,OptimizationHints",
-            ],
-            creationflags=CREATE_NO_WINDOW,
-        )
-        threading.Thread(target=apply_window_icon, args=(ICO_FILE,), daemon=True).start()
-    else:
-        webbrowser.open(url)
+def parse_cli_args(argv: list[str]) -> tuple[dict, list[str], str]:
+    """Extract scrcpy-plus camera exposure flags while passing standard scrcpy flags through."""
+    cfg = {
+        "fps_lock": "0",
+        "ae_mode": "",
+        "exposure_ns": "",
+        "iso": "",
+        "ae_lock": False,
+        "ae_comp": "",
+    }
+    passthrough: list[str] = []
+    serial = ""
+    value_keys = {
+        "--fps-lock": "fps_lock",
+        "--ae-mode": "ae_mode",
+        "--exposure-ns": "exposure_ns",
+        "--iso": "iso",
+        "--ae-comp": "ae_comp",
+    }
 
-    started = time.time()
-    while True:
-        time.sleep(1.5)
-        with ST.lock:
-            clients = ST.clients
-            bye_at = ST.bye_at
-            seen = ST.seen
-            idle = time.time() - ST.last_seen
-        if clients > 0:
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--ae-lock":
+            cfg["ae_lock"] = True
+            i += 1
             continue
-        if bye_at is not None and (time.time() - bye_at) > 2.0:
-            break
-        if win is not None and win.poll() is not None and idle > 15:
-            break
-        if seen and idle > 120:
-            break
-        if not seen and time.time() - started > 90:
-            break
+        if arg.startswith("--ae-lock="):
+            cfg["ae_lock"] = arg.split("=", 1)[1].lower() in ("1", "true", "yes")
+            i += 1
+            continue
+
+        matched_key = None
+        matched_val = None
+        for flag, key in value_keys.items():
+            if arg == flag and i + 1 < len(argv):
+                matched_key = key
+                matched_val = argv[i + 1]
+                i += 2
+                break
+            if arg.startswith(flag + "="):
+                matched_key = key
+                matched_val = arg.split("=", 1)[1]
+                i += 1
+                break
+        if matched_key is not None:
+            cfg[matched_key] = matched_val
+            continue
+
+        if arg in ("-s", "--serial") and i + 1 < len(argv):
+            serial = argv[i + 1]
+            passthrough.extend([arg, argv[i + 1]])
+            i += 2
+            continue
+        if arg.startswith("--serial="):
+            serial = arg.split("=", 1)[1]
+            passthrough.append(arg)
+            i += 1
+            continue
+
+        passthrough.append(arg)
+        i += 1
+
+    return cfg, passthrough, serial
 
 
-def main():
+def run_cli(argv: list[str]) -> int:
+    if any(a in ("-h", "--help") for a in argv):
+        print(
+            "scrcpy-plus 扩展参数（其余参数与原版 scrcpy 完全一致并直接透传）：\n"
+            "  --fps-lock=<n>        锁定目标帧率 (如 30)\n"
+            "  --ae-mode=<off|auto>  手动/自动曝光\n"
+            "  --exposure-ns=<ns>    手动快门时间（纳秒，如 20000000 = 1/50s）\n"
+            "  --iso=<n>             手动感光度 ISO (如 200)\n"
+            "  --ae-lock             自动曝光锁定\n"
+            "  --ae-comp=<n>         曝光补偿 (如 -2)\n"
+        )
+        return subprocess.call([find_scrcpy(), "--help"], env=build_subprocess_env())
+
+    cfg, passthrough, serial = parse_cli_args(argv)
+    set_props(serial, cfg)
+    return subprocess.call([find_scrcpy()] + passthrough, env=build_subprocess_env())
+
+
+def run_gui() -> None:
+    import webview
+
     ST.log("[启动] scrcpy-plus 控制台已就绪")
     threading.Thread(target=device_loop, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -679,37 +662,33 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}/"
 
-    used_webview = False
-    try:
-        import webview
+    w = webview.create_window(
+        "scrcpy-plus",
+        url,
+        width=1320,
+        height=860,
+        min_size=(900, 620),
+        background_color="#111317",
+    )
 
-        w = webview.create_window(
-            "scrcpy-plus",
-            url,
-            width=1320,
-            height=860,
-            min_size=(900, 620),
-            background_color="#111317",
-        )
+    def _on_shown():
+        threading.Thread(target=apply_window_style, args=(ICO_FILE,), daemon=True).start()
 
-        def _on_shown():
-            threading.Thread(target=apply_window_icon, args=(ICO_FILE,), daemon=True).start()
+    def _on_closed():
+        stop_all()
+        os._exit(0)
 
-        def _on_closed():
-            stop_all()
-            os._exit(0)
-
-        w.events.shown += _on_shown
-        w.events.closed += _on_closed
-        used_webview = True
-        webview.start(gui="edgechromium")
-    except Exception as exc:
-        prefix = "WebView2 启动失败" if used_webview else "pywebview 不可用"
-        ST.log(f"[窗口] {prefix}，回退浏览器模式: {exc}")
-        run_edge_fallback(url)
-
+    w.events.shown += _on_shown
+    w.events.closed += _on_closed
+    webview.start(gui="edgechromium")
     stop_all()
     os._exit(0)
+
+
+def main():
+    if len(sys.argv) > 1:
+        raise SystemExit(run_cli(sys.argv[1:]))
+    run_gui()
 
 
 if __name__ == "__main__":

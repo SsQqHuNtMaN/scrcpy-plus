@@ -1,11 +1,14 @@
 param(
-    [string]$Version = "v1.0.0",
+    [string]$Version = "v1.3.0",
     [string]$ScrcpyToolsDir = "C:\ProgramData\chocolatey\lib\scrcpy\tools",
-    [string]$CustomServerPath = "D:\Tools\scrcpy-custom\scrcpy-server-custom"
+    [string]$CustomServerPath = ""
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($CustomServerPath)) {
+    $CustomServerPath = Join-Path $root "scrcpy-server-custom"
+}
 $py = Join-Path $root ".build-venv\Scripts\python.exe"
 if (-not (Test-Path $py)) {
     throw "Build venv not found at $py"

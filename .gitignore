@@ -3,8 +3,8 @@ __pycache__/
 *.pyc
 build/
 dist/
+dist-tmp/
 bin/
-.ui-profile/
 presets.json
-scrcpy-plus.cmd
+scrcpy-server-custom
 *.spec
