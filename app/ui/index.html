@@ -478,8 +478,10 @@ function updateHero(d) {
 
 function copyCmd(d) {
   const f = forms[d.serial];
-  const p = ['scrcpy-custom', '-Serial ' + d.serial, '-CameraId ' + f.camera_id, '-Size ' + f.size, '-Fps ' + f.fps, '-FpsLock ' + f.fps_lock, '-BitRate ' + f.bit_rate, `-WindowTitle "${f.window_title}"`];
+  const p = ['scrcpy-plus', '-Serial ' + d.serial, '-CameraId ' + f.camera_id, '-Size ' + f.size, '-Fps ' + f.fps, '-FpsLock ' + f.fps_lock, '-BitRate ' + f.bit_rate, `-WindowTitle "${f.window_title}"`];
+  if (f.high_speed) p.push('-HighSpeed');
   if (f.borderless) p.push('-Borderless');
+  if (f.audio && f.audio !== 'none') p.push('-Audio ' + f.audio);
   if (f.ae_mode === 'off') p.push('-AeMode off', '-ExposureNs ' + f.exposure_ns, '-Iso ' + f.iso);
   else { p.push('-AeMode ""'); if (f.ae_lock) p.push('-AeLock'); if (+f.ae_comp) p.push('-AeComp ' + f.ae_comp); }
   navigator.clipboard.writeText(p.join(' ')).then(() => toast('已复制'));
