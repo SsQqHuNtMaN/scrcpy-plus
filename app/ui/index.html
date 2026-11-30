@@ -209,6 +209,7 @@ const SHUT = [['33333333','1/30'],['20000000','1/50'],['16666667','1/60'],['1000
 const LIVE = new Set(['ae_mode','exposure_ns','iso','ae_lock','ae_comp','fps_lock']);
 const BITRATES = ['4M','6M','8M','12M','16M'];
 const LOCKS = [['0','关'],['24','24'],['25','25'],['30','30'],['60','60']];
+const AUDIO_MODES = [['none','关'],['mic','麦克风'],['output','系统声']];
 const ISO_STOPS = [50,100,200,400,800,1600,3200,6400,12800];
 const ISO_POW = 0.18;
 const ISO_MIN_P = Math.pow(ISO_STOPS[0], ISO_POW), ISO_MAX_P = Math.pow(ISO_STOPS[ISO_STOPS.length - 1], ISO_POW);
@@ -332,6 +333,7 @@ function renderControls(d) {
     <div class="row"><div class="lbl">帧率</div>${chips('fps', o.fpsList.map(x => [x, x]), f.fps)}</div>
     <div class="row"><div class="lbl">锁帧</div>${chips('fps_lock', LOCKS, f.fps_lock)}</div>
     <div class="row"><div class="lbl">码率</div>${chips('bit_rate', BITRATES.map(x => [x, x]), f.bit_rate)}</div>
+    <div class="row"><div class="lbl">音频</div>${chips('audio', AUDIO_MODES, f.audio || 'none')}</div>
     <div class="row"><div class="lbl">高速模式</div>
       <label class="sw"><input type="checkbox" data-k="high_speed" ${f.high_speed ? 'checked' : ''} ${o.cam.high_speed.length ? '' : 'disabled'}><span></span></label></div>
     <div class="row"><div class="lbl">无边框</div>
@@ -510,7 +512,7 @@ function demoApi(path) {
   const honor = [
     {id:'0', facing:'back', default_size:'4064x3048', fps_list:['7','10','15','24','25','30'], sizes:['4064x3048','3840x2160','2560x1440','1920x1080','1280x720'], high_speed:[{size:'1920x1080', fps:['120','240']},{size:'1280x720', fps:['120','240']}]},
     {id:'1', facing:'front', default_size:'4096x3072', fps_list:['10','15','24','30'], sizes:['4096x3072','3840x2160','1920x1080','1280x720'], high_speed:[]}];
-  const base = {camera_id:'0', size:'1920x1080', fps:'30', fps_lock:'30', bit_rate:'6M', high_speed:false, ae_mode:'off', exposure_ns:'20000000', iso:'200', ae_lock:false, ae_comp:'', window_title:'Cam-DNP_AN00'};
+  const base = {camera_id:'0', size:'1920x1080', fps:'30', fps_lock:'30', bit_rate:'6M', high_speed:false, borderless:false, audio:'none', ae_mode:'off', exposure_ns:'20000000', iso:'200', ae_lock:false, ae_comp:'', window_title:'Cam-DNP_AN00'};
   const hist = Array.from({length: 60}, (_, i) => i > 8 && i < 13 ? 27 + (i % 2) : 30 - (i % 17 === 0 ? 1 : 0));
   return Promise.resolve({server_ok: true, log_id: 3, logs: logId ? [] : [
       {id:1, t:'00:31:02', m:'[设备] DNP_AN00 (AHHSUT5A16003710) -> device'},
@@ -522,6 +524,10 @@ function demoApi(path) {
       {serial:'192.168.1.50:5555', name:'192.168.1.50:5555', model:'', state:'unauthorized', running:false, fps:null, hist:[], preset:base, cameras:null, probing:false}]});
 }
 
+if (!DEMO) {
+  new EventSource('/api/events');
+  window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', '{}'));
+}
 tick();
 setInterval(tick, 1000);
 </script>

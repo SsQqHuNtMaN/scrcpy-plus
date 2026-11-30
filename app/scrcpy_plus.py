@@ -39,6 +39,7 @@ DEFAULT_PRESET = {
     "bit_rate": "6M",
     "high_speed": False,
     "borderless": False,
+    "audio": "none",
     "ae_mode": "off",
     "exposure_ns": "20000000",
     "iso": "200",
@@ -190,6 +191,8 @@ class State:
         self.presets = self._load()
         self.last_seen = time.time()
         self.seen = False
+        self.clients = 0
+        self.bye_at = None
 
     def _load(self):
         try:
@@ -363,10 +366,16 @@ def start(serial, cfg):
         f"--camera-size={cfg['size']}",
         f"--camera-fps={cfg['fps']}",
         f"--video-bit-rate={cfg['bit_rate']}",
-        "--no-audio",
         f"--window-title={cfg['window_title'] or 'Phone-Cam'}",
         "--print-fps",
     ]
+    audio_mode = cfg.get("audio", "none")
+    if audio_mode == "mic":
+        cmd.append("--audio-source=mic")
+    elif audio_mode == "output":
+        cmd.append("--audio-source=output")
+    else:
+        cmd.append("--no-audio")
     if cfg["high_speed"]:
         cmd.append("--camera-high-speed")
     if cfg["borderless"]:
@@ -478,6 +487,27 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if u.path == "/api/events":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            with ST.lock:
+                ST.clients += 1
+                ST.seen = True
+                ST.bye_at = None
+            try:
+                while True:
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                    time.sleep(5)
+            except Exception:
+                pass
+            finally:
+                with ST.lock:
+                    ST.clients = max(0, ST.clients - 1)
+            return
         if u.path == "/api/state":
             try:
                 since = int(parse_qs(u.query).get("since", ["0"])[0] or 0)
@@ -523,6 +553,10 @@ class Handler(BaseHTTPRequestHandler):
             with ST.lock:
                 ST.cameras.pop(serial, None)
             probe(serial)
+            return self._json({"ok": True})
+        if path == "/api/bye":
+            with ST.lock:
+                ST.bye_at = time.time()
             return self._json({"ok": True})
         self._json({"ok": False, "msg": "unknown"}, 404)
 
@@ -607,6 +641,8 @@ def main():
                 "--disable-default-apps",
                 "--no-pings",
                 "--disk-cache-size=1048576",
+                "--disable-background-timer-throttling",
+                "--disable-renderer-backgrounding",
                 "--disable-features=Translate,msEdgeSidebarV2,OptimizationGuideModelDownloading,OptimizationHints",
             ],
             creationflags=CREATE_NO_WINDOW,
@@ -617,13 +653,21 @@ def main():
 
     started = time.time()
     while True:
-        time.sleep(2)
-        idle = time.time() - ST.last_seen
-        if win is not None and win.poll() is not None and idle > 5:
+        time.sleep(1.5)
+        with ST.lock:
+            clients = ST.clients
+            bye_at = ST.bye_at
+            seen = ST.seen
+            idle = time.time() - ST.last_seen
+        if clients > 0:
+            continue
+        if bye_at is not None and (time.time() - bye_at) > 2.0:
             break
-        if ST.seen and idle > 20:
+        if win is not None and win.poll() is not None and idle > 15:
             break
-        if not ST.seen and time.time() - started > 90:
+        if seen and idle > 120:
+            break
+        if not seen and time.time() - started > 90:
             break
     stop_all()
     os._exit(0)
