@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "v1.3.0",
+    [string]$Version = "v1.4.0",
     [string]$ScrcpyToolsDir = "C:\ProgramData\chocolatey\lib\scrcpy\tools",
     [string]$CustomServerPath = ""
 )
@@ -51,6 +51,8 @@ Remove-Item $workDir -Recurse -Force -ErrorAction SilentlyContinue
     --icon (Join-Path $root "app\ui\icon.ico") `
     --add-data "$(Join-Path $root 'app\ui');ui" `
     --add-data "${binStage};bin" `
+    --paths (Join-Path $root "app") `
+    --hidden-import scrcpy_bridge `
     --collect-all webview `
     --collect-all pythonnet `
     --collect-all clr_loader `

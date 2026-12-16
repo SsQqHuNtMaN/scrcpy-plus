@@ -28,7 +28,7 @@
 
 ## 怎么用
 
-1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.3.0-win64.zip`，解压。
+1. 去 [Releases](https://github.com/SsQqHuNtMaN/scrcpy-plus/releases/latest) 下载 `scrcpy-plus-v1.4.0-win64.zip`，解压。
 2. 手机打开 **开发者选项 → USB 调试**，插上数据线，在手机上点「允许」。
 3. 双击 `scrcpy-plus.exe` 打开界面，左侧选设备，点 **启动**。
 
