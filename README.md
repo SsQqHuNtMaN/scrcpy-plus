@@ -34,10 +34,18 @@
 
 压缩包里已经带了 `scrcpy`、`adb` 和改好的 `scrcpy-server-custom`，不用自己装 Python 或配环境变量。
 
-**命令行用法**（参数与原版 `scrcpy` 完全一致，额外补充了曝光和锁帧参数）：
+**命令行用法**（参数与原版 `scrcpy` 完全一致，额外补充了曝光、锁帧和桥接探针参数）：
 
 ```powershell
 scrcpy-plus.exe -s <序列号> --video-source=camera --camera-id=0 --camera-size=1920x1080 --camera-fps=30 --fps-lock=30 --ae-mode=off --exposure-ns=20000000 --iso=200
+```
+
+### Python 低延迟抓帧与多点触控桥接 (`scrcpy_bridge.py`)
+
+除了原有的摄像头推流 GUI，仓库内置的 `app/scrcpy_bridge.py` 可以直接复用 `bin/scrcpy-server-custom`（v3.3.1）+ `ffmpeg`，在 Python 里无窗口拉取设备实时 RGB numpy 帧（`ScrcpyBridge.get_frame()`）并下发 `INJECT_TOUCH_EVENT` 多指触控（`touch_down` / `touch_move` / `touch_up` / `tap`），适合机器人/视觉闭环与自动化脚本对接：
+
+```powershell
+python app/scrcpy_plus.py --bridge-probe --max-size 800 --fps 60 --seconds 3 --save-frame frame.png
 ```
 
 **系统要求**

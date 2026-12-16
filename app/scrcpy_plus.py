@@ -635,9 +635,17 @@ def parse_cli_args(argv: list[str]) -> tuple[dict, list[str], str]:
 
 
 def run_cli(argv: list[str]) -> int:
+    if argv and argv[0] == "--bridge-probe":
+        try:
+            import scrcpy_bridge
+        except ImportError:
+            from app import scrcpy_bridge
+        return scrcpy_bridge.main(argv[1:])
+
     if any(a in ("-h", "--help") for a in argv):
         print(
             "scrcpy-plus 扩展参数（其余参数与原版 scrcpy 完全一致并直接透传）：\n"
+            "  --bridge-probe        运行低延迟 Python RGB 抓帧与触控桥接探针（支持 --serial/--max-size/--fps/--save-frame）\n"
             "  --fps-lock=<n>        锁定目标帧率 (如 30)\n"
             "  --ae-mode=<off|auto>  手动/自动曝光\n"
             "  --exposure-ns=<ns>    手动快门时间（纳秒，如 20000000 = 1/50s）\n"
