@@ -42,6 +42,14 @@ def find_adb() -> str:
 
 
 def find_server() -> tuple[Path, str]:
+    base = _base_dir()
+    for candidate in (
+        base / "bin" / "scrcpy-server-v5",
+        base / "scrcpy-server-v5",
+    ):
+        if candidate.exists():
+            return candidate, "5.0.1"
+
     local_app = os.environ.get("LOCALAPPDATA")
     if local_app:
         winget_root = Path(local_app) / "Microsoft" / "WinGet" / "Packages"
@@ -53,7 +61,6 @@ def find_server() -> tuple[Path, str]:
                     ver = ver_match.group(1) if ver_match else "5.0.1"
                     return m, ver
 
-    base = _base_dir()
     for candidate in (
         base / "bin" / "scrcpy-server-custom",
         base / "scrcpy-server-custom",
